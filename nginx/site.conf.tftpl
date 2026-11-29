@@ -1,0 +1,35 @@
+# Terraform fills in the values written as a dollar sign plus braces.
+# Names such as $s3_host are nginx variables and are left as they are.
+server {
+    listen 443 ssl default_server;
+    server_name _;    # catch-all; replace with your domain if you get one
+
+    ssl_certificate     /etc/nginx/tls/site.crt;
+    ssl_certificate_key /etc/nginx/tls/site.key;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+
+    # Ask for a username and password on every request
+    auth_basic           "World Map";
+    auth_basic_user_file /etc/nginx/.htpasswd;
+
+    # AWS DNS. Using a variable in proxy_pass makes nginx look the name up
+    # again as S3's IP addresses change, not only at startup.
+    resolver 169.254.169.253 valid=10s ipv6=off;
+    set $s3_host "${s3_host}";
+
+    location / {
+        # S3's REST endpoint has no index document, so map / to index.html
+        rewrite ^/$ /index.html break;
+
+        proxy_pass https://$s3_host;
+        proxy_set_header Host $s3_host;
+        proxy_set_header Authorization "";    # don't send the login to S3
+
+        # Connect to S3 over TLS and check its certificate
+        proxy_ssl_server_name         on;
+        proxy_ssl_name                $s3_host;
+        proxy_ssl_verify              on;
+        proxy_ssl_verify_depth        3;
+        proxy_ssl_trusted_certificate /etc/pki/tls/certs/ca-bundle.crt;
+    }
+}

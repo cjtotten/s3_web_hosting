@@ -1,0 +1,30 @@
+#!/bin/bash
+# Runs once, as root, on the instance's first boot.
+# Log on the instance: /var/log/cloud-init-output.log
+set -euxo pipefail
+
+# Retry in case the network isn't ready yet
+for attempt in 1 2 3 4 5; do
+  dnf install -y nginx httpd-tools && break
+  sleep 10
+done
+
+# Self-signed certificate (the browser will show a warning)
+mkdir -p /etc/nginx/tls
+openssl req -x509 -newkey rsa:2048 -nodes -days 365 \
+  -subj "/CN=nginx-site" \
+  -keyout /etc/nginx/tls/site.key \
+  -out /etc/nginx/tls/site.crt
+chmod 600 /etc/nginx/tls/site.key
+
+# Empty password file: nobody can log in until you add a user
+touch /etc/nginx/.htpasswd
+chown root:nginx /etc/nginx/.htpasswd
+chmod 640 /etc/nginx/.htpasswd
+
+cat > /etc/nginx/conf.d/site.conf <<'NGINX_CONF'
+${nginx_conf}
+NGINX_CONF
+
+nginx -t
+systemctl enable --now nginx

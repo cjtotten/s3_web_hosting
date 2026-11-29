@@ -1,3 +1,5 @@
 # Copy to terraform.tfvars (gitignored) and set your own values.
 bucket_name = "my-site"
+# Your public IP followed by /32 (see https://checkip.amazonaws.com)
+allowed_cidr = "203.0.113.25/32"
 # region    = "us-east-1"

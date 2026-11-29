@@ -15,35 +15,38 @@ resource "aws_s3_bucket" "site" {
   }
 }
 
-# Allow a public bucket policy (required for S3 website hosting)
+# The bucket is private: no public access of any kind
 resource "aws_s3_bucket_public_access_block" "site" {
   bucket = aws_s3_bucket.site.id
 
   block_public_acls       = true
   ignore_public_acls      = true
-  block_public_policy     = false
-  restrict_public_buckets = false
+  block_public_policy     = true
+  restrict_public_buckets = true
 }
 
-resource "aws_s3_bucket_website_configuration" "site" {
-  bucket = aws_s3_bucket.site.id
-
-  index_document {
-    suffix = "index.html"
-  }
+# Update the existing policy in place. Without this, Terraform could delete the
+# old policy after creating the new one, leaving the bucket with no policy.
+moved {
+  from = aws_s3_bucket_policy.public_read
+  to   = aws_s3_bucket_policy.vpce_read
 }
 
-resource "aws_s3_bucket_policy" "public_read" {
+# Anonymous reads are allowed only through our VPC endpoint (used by nginx)
+resource "aws_s3_bucket_policy" "vpce_read" {
   bucket = aws_s3_bucket.site.id
 
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
-      Sid       = "PublicReadGetObject"
+      Sid       = "ReadThroughVpcEndpoint"
       Effect    = "Allow"
       Principal = "*"
       Action    = "s3:GetObject"
       Resource  = "${aws_s3_bucket.site.arn}/*"
+      Condition = {
+        StringEquals = { "aws:SourceVpce" = aws_vpc_endpoint.s3.id }
+      }
     }]
   })
 
